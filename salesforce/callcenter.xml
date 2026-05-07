@@ -3,7 +3,7 @@
     <item sortOrder="0" name="reqInternalName" label="Internal Name">WhatsAppAdapter</item>
     <item sortOrder="1" name="reqDisplayName" label="Display Name">WhatsApp Webex CC</item>
     <item sortOrder="2" name="reqDescription" label="Description">WhatsApp CTI Adapter para Webex CC</item>
-    <item sortOrder="3" name="reqAdapterUrl" label="CTI Adapter URL">https://sensational-peony-7636e0.netlify.app/callback.html</item>
+    <item sortOrder="3" name="reqAdapterUrl" label="CTI Adapter URL">https://fluffy-bienenstitch-2d1c4e.netlify.app/</item>
     <item sortOrder="4" name="reqUseApi" label="Use CTI API">true</item>
     <item sortOrder="5" name="reqSoftphoneHeight" label="Softphone Height">600</item>
     <item sortOrder="6" name="reqSoftphoneWidth" label="Softphone Width">400</item>
