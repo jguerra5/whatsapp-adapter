@@ -18,12 +18,10 @@
     }
     html, body { height: 100%; background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; overflow: hidden; }
 
-    /* ── Loading ── */
     #loading { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; gap: 14px; color: var(--text-muted); font-size: 13px; }
     .spinner { width: 32px; height: 32px; border: 3px solid var(--border); border-top-color: var(--wa-green); border-radius: 50%; animation: spin 0.8s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
 
-    /* ── Login ── */
     #login { display: none; flex-direction: column; align-items: center; justify-content: center; height: 100%; gap: 18px; padding: 28px; text-align: center; }
     .logo { width: 64px; height: 64px; background: var(--wa-green); border-radius: 50%; display: flex; align-items: center; justify-content: center; }
     .logo svg { width: 36px; height: 36px; fill: white; }
@@ -33,7 +31,6 @@
     .login-btn:hover { background: #1ebe5d; }
     .login-btn:disabled { background: var(--border); color: var(--text-muted); cursor: not-allowed; }
 
-    /* ── Main app ── */
     #app { display: none; flex-direction: column; height: 100%; }
     .header { display: flex; align-items: center; gap: 10px; padding: 11px 14px; background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0; }
     .header-icon { width: 34px; height: 34px; background: var(--wa-green); border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
@@ -44,6 +41,7 @@
     .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--wa-green); margin-right: 4px; vertical-align: middle; }
     .logout-btn { background: none; border: 1px solid var(--border); color: var(--text-muted); border-radius: 6px; padding: 3px 9px; font-size: 11px; cursor: pointer; transition: all 0.15s; }
     .logout-btn:hover { border-color: var(--danger); color: var(--danger); }
+
     .panel-label { padding: 7px 14px; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0; }
     .task-list { flex: 1; overflow-y: auto; }
     .task-list::-webkit-scrollbar { width: 4px; }
@@ -60,7 +58,6 @@
     .task-time { font-size: 10px; color: var(--text-muted); flex-shrink: 0; }
     .badge { background: var(--wa-green); color: #000; font-size: 10px; font-weight: 700; border-radius: 10px; padding: 1px 5px; flex-shrink: 0; }
 
-    /* ── Chat ── */
     #chat { display: none; flex-direction: column; height: 100%; }
     .chat-header { display: flex; align-items: center; gap: 8px; padding: 9px 12px; background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0; }
     .back-btn { background: none; border: none; cursor: pointer; color: var(--text-muted); display: flex; align-items: center; padding: 3px; border-radius: 4px; transition: color 0.15s; }
@@ -95,7 +92,7 @@
     .empty svg { width: 44px; height: 44px; opacity: 0.25; }
     .empty-title { font-size: 14px; font-weight: 600; }
     .empty-sub { font-size: 12px; }
-    .toast { position: fixed; bottom: 70px; left: 50%; transform: translateX(-50%); background: var(--surface2); color: var(--text); padding: 7px 14px; border-radius: 20px; font-size: 12px; border: 1px solid var(--border); pointer-events: none; opacity: 0; transition: opacity 0.3s; white-space: nowrap; }
+    .toast { position: fixed; bottom: 70px; left: 50%; transform: translateX(-50%); background: var(--surface2); color: var(--text); padding: 7px 14px; border-radius: 20px; font-size: 12px; border: 1px solid var(--border); pointer-events: none; opacity: 0; transition: opacity 0.3s; white-space: nowrap; z-index: 100; }
     .toast.show { opacity: 1; }
   </style>
 </head>
@@ -141,24 +138,111 @@
 
 <div class="toast" id="toast"></div>
 
+<!-- Webex JS SDK via CDN -->
+<script src="https://cdn.jsdelivr.net/npm/webex/umd/webex.min.js"></script>
+
 <script>
 // ── CONFIG — EDITA ESTOS VALORES ─────────────────────────────────────────────
 const CONFIG = {
-  clientId:    "C20cfb53e2761f7430d1bd248161852d09852940c3a1cc88cb39d34a9f58e9307",         // Client ID de tu app en developer.webex.com
-  redirectUri: "https://fluffy-bienenstitch-2d1c4e.netlify.app/", // ej: https://xxx.netlify.app/callback.html
+  clientId:    "C20cfb53e2761f7430d1bd248161852d09852940c3a1cc88cb39d34a9f58e9307",
+  redirectUri: "https://fluffy-bienenstitch-2d1c4e.netlify.app/callback.html",
   authUrl:     "https://webexapis.com/v1/authorize",
-  tokenUrl:    "https://webexapis.com/v1/access_token",
-  baseApi:     "https://api.wxcc-TU_REGION.cisco.com", // ej: wxcc-us1, wxcc-eu1
+  region:      "us1",
   scopes:      "cjp:config_read cjp:config_write spark:people_read",
+  netlifyUrl:  "https://fluffy-bienenstitch-2d1c4e.netlify.app",  // ej: https://fluffy-bienenstitch-2d1c4e.netlify.app
 };
 // ─────────────────────────────────────────────────────────────────────────────
+
+// ── Screen Pop helpers ───────────────────────────────────────────────────────
+// Polls Netlify for new inbound WhatsApp messages and triggers screen pop
+let lastPollTs   = Date.now() - 60000; // start from 1 min ago
+let pollInterval = null;
+
+function startScreenPopPolling() {
+  if (pollInterval) clearInterval(pollInterval);
+  pollInterval = setInterval(pollInbound, 5000);
+  pollInbound(); // immediate first poll
+}
+
+async function pollInbound() {
+  try {
+    const res  = await fetch(CONFIG.netlifyUrl + "/.netlify/functions/wa-inbound?since=" + lastPollTs);
+    const data = await res.json();
+    lastPollTs = data.timestamp || Date.now();
+
+    for (const msg of (data.messages || [])) {
+      if (msg.status !== "new") continue;
+      handleInboundMessage(msg);
+    }
+  } catch(e) { console.warn("[WA] poll inbound error:", e.message); }
+}
+
+function handleInboundMessage(msg) {
+  const phone = msg.phone || "";
+  const id    = msg.id;
+
+  // Add to task list
+  if (!tasks.has(id)) {
+    tasks.set(id, {
+      taskId:       id,
+      customerName: msg.username || phone,
+      from:         phone,
+      status:       "incoming",
+      conversationId: msg.conversationId,
+      taskId2:      msg.taskId,
+    });
+    messages.set(id, []);
+    pushMsg(id, { type:"customer", text: msg.message, sender: msg.username || phone, ts: msg.timestamp });
+    renderTaskList();
+    toast("📱 WhatsApp de " + (msg.username || phone));
+  }
+
+  // Screen pop: search Salesforce for the phone number
+  doScreenPop(phone, id);
+
+  // Mark as seen
+  fetch(CONFIG.netlifyUrl + "/.netlify/functions/wa-inbound", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id, status: "seen" }),
+  }).catch(()=>{});
+}
+
+function doScreenPop(phone, taskId) {
+  if (!phone) return;
+
+  // Clean phone number — remove + and spaces
+  const cleanPhone = phone.replace(/[^0-9]/g, "");
+
+  // Use Salesforce OpenCTI if available (CTI context)
+  if (typeof sforce !== "undefined" && sforce?.opencti?.searchAndScreenPop) {
+    sforce.opencti.searchAndScreenPop({
+      searchParams:   cleanPhone,
+      queryParams:    "",
+      defaultFieldValues: {},
+      callType:       sforce.opencti.CALL_TYPE.INBOUND,
+      deferred:       false,
+    });
+    return;
+  }
+
+  // Fallback: postMessage to parent Salesforce window
+  try {
+    window.parent.postMessage({
+      type:       "wa_screen_pop",
+      phone:      cleanPhone,
+      taskId:     taskId,
+      username:   tasks.get(taskId)?.customerName || "",
+    }, "*");
+  } catch(e) { console.warn("[WA] screen pop postMessage failed:", e.message); }
+}
 
 let accessToken  = null;
 let agentName    = "Agente";
 let tasks        = new Map();
 let messages     = new Map();
 let activeTaskId = null;
-let pollInterval = null;
+let webexClient  = null;
 
 const $loading  = document.getElementById("loading");
 const $login    = document.getElementById("login");
@@ -183,9 +267,9 @@ function hide(el)  { el.style.display = "none"; }
 function ftime(ts) { return new Date(ts||Date.now()).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}); }
 function initials(n){ return ((n||"?").split(" ").map(w=>w[0]).join("").slice(0,2)).toUpperCase(); }
 function isWA(t) {
-  const ct = (t.channelType||t.mediaType||"").toLowerCase();
-  const mt = (t.mediaSubtype||t.channelSubtype||t.origin||"").toLowerCase();
-  return ct==="social"||mt==="whatsapp"||ct==="whatsapp";
+  const ct = (t.channelType || t.mediaType || t.type || "").toLowerCase();
+  const mt = (t.mediaSubtype || t.origin || t.mediaChannel || "").toLowerCase();
+  return ct === "social" || ct === "whatsapp" || mt === "whatsapp" || mt.includes("whatsapp");
 }
 function toast(msg, ms=3500) {
   $toast.textContent=msg; $toast.classList.add("show");
@@ -197,7 +281,7 @@ function pushMsg(taskId, msg) {
   messages.get(taskId).push(msg);
 }
 
-// PKCE
+// ── PKCE ────────────────────────────────────────────────────────────────────
 function genVerifier() {
   const a=new Uint8Array(48); crypto.getRandomValues(a);
   return btoa(String.fromCharCode(...a)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=/g,"");
@@ -208,6 +292,7 @@ async function genChallenge(v) {
 }
 function genState() { return Math.random().toString(36).slice(2)+Date.now().toString(36); }
 
+// ── Auth ─────────────────────────────────────────────────────────────────────
 async function startLogin() {
   $loginBtn.disabled=true; $loginBtn.textContent="Abriendo Webex...";
   try {
@@ -220,6 +305,7 @@ async function startLogin() {
       response_type:"code", client_id:CONFIG.clientId,
       redirect_uri:CONFIG.redirectUri, scope:CONFIG.scopes,
       state, code_challenge:challenge, code_challenge_method:"S256",
+      prompt:"login",
     });
 
     const popup = window.open(CONFIG.authUrl+"?"+params.toString(),"webex_login","width=500,height=620,left=200,top=80");
@@ -247,8 +333,7 @@ async function exchangeCode(code, returnedState) {
     if(returnedState&&returnedState.includes(".")){
       try { verifier=atob(returnedState.split(".")[0]); } catch(e){}
     }
-    // Call Netlify function for secure token exchange
-    const res=await fetch("/.netlify/functions/token-exchange",{
+    const res=await fetch("https://fluffy-bienenstitch-2d1c4e.netlify.app/.netlify/functions/token-exchange",{
       method:"POST",
       headers:{"Content-Type":"application/json"},
       body:JSON.stringify({ code, code_verifier:verifier, redirect_uri:CONFIG.redirectUri }),
@@ -274,54 +359,214 @@ function restoreSession() {
 
 function logout() {
   accessToken=null;
+  if(webexClient) { try { webexClient.cc.unregister(); } catch(e){} webexClient=null; }
   sessionStorage.removeItem("wa_token"); sessionStorage.removeItem("wa_expiry");
-  if(pollInterval) clearInterval(pollInterval);
   tasks.clear(); messages.clear(); activeTaskId=null;
   hide($app); show($login);
 }
 
-async function api(path,method="GET",body=null) {
-  const opts={method,headers:{Authorization:"Bearer "+accessToken}};
-  if(body){opts.headers["Content-Type"]="application/json"; opts.body=JSON.stringify(body);}
-  const res=await fetch(CONFIG.baseApi+path,opts);
-  if(!res.ok) throw new Error(method+" "+path+" → "+res.status);
-  return res.json();
-}
-
-async function loadAgentInfo() {
-  try {
-    const p=await fetch("https://webexapis.com/v1/people/me",{headers:{Authorization:"Bearer "+accessToken}}).then(r=>r.json());
-    agentName=p.displayName||p.emails?.[0]||"Agente";
-    $agentName.textContent=agentName;
-  } catch(e){}
-}
-
-async function loadTasks() {
-  try {
-    let list=[];
-    try{ const d=await api("/v1/tasks?status=active&channelType=social"); list=d.data||d.tasks||[]; }
-    catch(e){ const d=await api("/v1/tasks?status=active"); list=d.data||d.tasks||[]; }
-    const waList=list.filter(isWA);
-    const fresh=new Set(waList.map(t=>t.taskId||t.id));
-    for(const t of waList){
-      const id=t.taskId||t.id;
-      if(!tasks.has(id)){ tasks.set(id,{...t,taskId:id}); messages.set(id,[]); pushMsg(id,{type:"sys",text:"Nueva conversación de WhatsApp",ts:Date.now()}); }
-    }
-    for(const [id,t] of tasks){
-      if(!fresh.has(id)&&t.status!=="ended"){ tasks.set(id,{...t,status:"ended"}); pushMsg(id,{type:"sys",text:"Conversación finalizada",ts:Date.now()}); }
-    }
-    renderTaskList();
-    if(activeTaskId) renderChat();
-  } catch(e){ console.warn("loadTasks:",e.message); }
-}
-
+// ── Webex CC SDK Init ─────────────────────────────────────────────────────────
 async function onAuthenticated() {
   hide($login); hide($loading); show($app);
-  await loadAgentInfo();
-  await loadTasks();
-  pollInterval=setInterval(loadTasks,8000);
+
+  // Get agent info from Webex
+  try {
+    const p = await fetch("https://webexapis.com/v1/people/me",{headers:{Authorization:"Bearer "+accessToken}}).then(r=>r.json());
+    agentName = p.displayName || p.emails?.[0] || "Agente";
+    $agentName.textContent = agentName;
+  } catch(e) {}
+
+  // Initialize Webex SDK with CC plugin
+  try {
+    webexClient = window.Webex.init({
+      credentials: { access_token: accessToken },
+      config: {
+        logger: { level: "error" },
+        meetings: { reconnection: { enabled: false } },
+      }
+    });
+
+    await webexClient.cc.register({
+      // Agent registration config
+      body: {
+        dialNumber:  "0",        // required but not used for digital
+        teamId:      "",
+        isExtension: false,
+      }
+    }).catch(e => console.warn("[WA] CC register warning:", e.message));
+
+    // Listen for task events
+    webexClient.cc.on("task:incoming", onTaskIncoming);
+    webexClient.cc.on("task:assigned", onTaskAssigned);
+    webexClient.cc.on("task:ended",    onTaskEnded);
+    webexClient.cc.on("task:wrapup",   onTaskWrapup);
+    webexClient.cc.on("task:message",  onTaskMessage);
+
+    // Load existing tasks
+    const taskMap = webexClient.cc.taskManager?.getActiveTasks() || {};
+    for(const [id, task] of Object.entries(taskMap)) {
+      if(isWA(task)) {
+        tasks.set(id, { ...task, taskId: id });
+        messages.set(id, []);
+      }
+    }
+
+    console.log("[WA] Webex CC SDK registered, listening for tasks...");
+  } catch(e) {
+    console.warn("[WA] SDK init failed, falling back to polling:", e.message);
+    startPolling();
+  }
+
+  renderTaskList();
+
+  // Start polling for inbound WhatsApp messages from Webex Connect
+  startScreenPopPolling();
 }
 
+// ── Task Event Handlers ───────────────────────────────────────────────────────
+function onTaskIncoming(task) {
+  if(!isWA(task)) return;
+  const id = task.taskId || task.id;
+  console.log("[WA] Incoming task:", id, task.channelType);
+  tasks.set(id, { ...task, taskId: id, status: "incoming" });
+  messages.set(id, []);
+  pushMsg(id, { type:"sys", text:"⚡ Nueva conversación de WhatsApp", ts:Date.now() });
+  renderTaskList();
+  toast("Nuevo mensaje de WhatsApp");
+}
+
+function onTaskAssigned(task) {
+  const id = task.taskId || task.id;
+  if(!tasks.has(id)) return;
+  const existing = tasks.get(id);
+  tasks.set(id, { ...existing, ...task, status:"active" });
+  pushMsg(id, { type:"sys", text:"Conversación asignada", ts:Date.now() });
+  renderTaskList();
+  if(activeTaskId===id) renderChat();
+}
+
+function onTaskEnded(task) {
+  const id = task.taskId || task.id;
+  if(!tasks.has(id)) return;
+  const existing = tasks.get(id);
+  tasks.set(id, { ...existing, status:"ended" });
+  pushMsg(id, { type:"sys", text:"Conversación finalizada", ts:Date.now() });
+  renderTaskList();
+  if(activeTaskId===id) renderChat();
+}
+
+function onTaskWrapup(task) {
+  const id = task.taskId || task.id;
+  tasks.delete(id);
+  if(activeTaskId===id) { activeTaskId=null; hide($chat); show($taskView); }
+  renderTaskList();
+}
+
+function onTaskMessage(data) {
+  const id = data.taskId || data.interactionId;
+  if(!id || !tasks.has(id)) return;
+  pushMsg(id, {
+    type:   "customer",
+    text:   data.message?.text || data.text || "[mensaje]",
+    sender: data.from || "Cliente",
+    ts:     data.timestamp || Date.now(),
+  });
+  if(activeTaskId===id) renderChat();
+  else renderTaskList(); // update unread badge
+}
+
+// ── Polling fallback ──────────────────────────────────────────────────────────
+function startPolling() {
+  console.log("[WA] Using polling fallback");
+  setInterval(async() => {
+    try {
+      const from = Date.now() - (24*60*60*1000);
+      const res  = await fetch("https://fluffy-bienenstitch-2d1c4e.netlify.app/.netlify/functions/webex-api",{
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({ path:"/v1/tasks?from="+from, method:"GET", token:accessToken, region:CONFIG.region })
+      });
+      const d    = await res.json();
+      const list = (d.data||[]).filter(isWA).filter(t=>{
+        const s=(t.attributes?.status||t.status||"").toLowerCase();
+        return s!=="completed"&&s!=="abandoned";
+      });
+      const fresh = new Set(list.map(t=>t.id||t.taskId));
+      for(const t of list) {
+        const id = t.id||t.taskId;
+        if(!tasks.has(id)) {
+          tasks.set(id,{...t,taskId:id,status:t.attributes?.status||t.status||"active"});
+          messages.set(id,[]);
+          pushMsg(id,{type:"sys",text:"Nueva conversación de WhatsApp",ts:Date.now()});
+        }
+      }
+      for(const [id,t] of tasks) {
+        if(!fresh.has(id)&&t.status!=="ended") {
+          tasks.set(id,{...t,status:"ended"});
+          pushMsg(id,{type:"sys",text:"Conversación finalizada",ts:Date.now()});
+        }
+      }
+      renderTaskList();
+      if(activeTaskId) renderChat();
+    } catch(e){ console.warn("[WA] poll error:",e.message); }
+  }, 8000);
+}
+
+// ── Task actions via Netlify proxy ────────────────────────────────────────────
+async function wxApi(path,method="GET",data=null) {
+  const res=await fetch("https://fluffy-bienenstitch-2d1c4e.netlify.app/.netlify/functions/webex-api",{
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({path,method,data,token:accessToken,region:CONFIG.region}),
+  });
+  const json=await res.json();
+  if(!res.ok) throw new Error(json.error||`${method} ${path} → ${res.status}`);
+  return json;
+}
+
+async function acceptTask(taskId) {
+  try {
+    // Try SDK first
+    const task = webexClient?.cc?.taskManager?.getTask(taskId);
+    if(task?.accept) { await task.accept(); return; }
+    // Fallback to API
+    await wxApi("/v1/tasks/"+taskId+"/accept","POST",{});
+    const t=tasks.get(taskId); if(t) tasks.set(taskId,{...t,status:"active"});
+    pushMsg(taskId,{type:"sys",text:"Conversación aceptada",ts:Date.now()});
+    renderChatActions(tasks.get(taskId)); renderChat();
+  } catch(e){ toast("Error al aceptar: "+e.message); }
+}
+
+async function endTask(taskId) {
+  try {
+    const task = webexClient?.cc?.taskManager?.getTask(taskId);
+    if(task?.end) { await task.end(); return; }
+    await wxApi("/v1/tasks/"+taskId+"/end","POST",{});
+    const t=tasks.get(taskId); if(t) tasks.set(taskId,{...t,status:"ended"});
+    pushMsg(taskId,{type:"sys",text:"Conversación finalizada",ts:Date.now()});
+    renderChatActions(tasks.get(taskId)); renderChat();
+  } catch(e){ toast("Error al finalizar: "+e.message); }
+}
+
+async function wrapTask(taskId) {
+  try {
+    const task = webexClient?.cc?.taskManager?.getTask(taskId);
+    if(task?.wrapup) { await task.wrapup(); return; }
+    await wxApi("/v1/tasks/"+taskId+"/wrapup","POST",{});
+    tasks.delete(taskId); activeTaskId=null;
+    hide($chat); show($taskView); renderTaskList();
+  } catch(e){ toast("Error en wrap-up: "+e.message); }
+}
+
+async function sendMessage(taskId, text) {
+  try {
+    const task = webexClient?.cc?.taskManager?.getTask(taskId);
+    if(task?.sendMessage) { await task.sendMessage({text}); }
+    else { await wxApi("/v1/tasks/"+taskId+"/messages","POST",{message:{text}}); }
+    pushMsg(taskId,{type:"agent",text,sender:agentName,ts:Date.now()});
+    $msgInput.value=""; $msgInput.style.height="auto"; renderChat();
+  } catch(e){ toast("Error al enviar: "+e.message); $sendBtn.disabled=false; }
+}
+
+// ── Render ───────────────────────────────────────────────────────────────────
 function renderTaskList() {
   const list=[...tasks.values()];
   if(list.length===0){
@@ -329,7 +574,7 @@ function renderTaskList() {
     return;
   }
   $taskList.innerHTML=list.map(t=>{
-    const id=t.taskId; const name=t.customerName||t.from||t.ani||"Cliente";
+    const id=t.taskId; const name=t.customerName||t.from||t.ani||t.attributes?.origin||"Cliente";
     const msgs=messages.get(id)||[]; const last=msgs.filter(m=>m.type!=="sys").slice(-1)[0];
     const preview=last?.text||"Nueva conversación"; const ts=last?ftime(last.ts):ftime();
     const unread=msgs.filter(m=>m.type==="customer").length; const inc=t.status==="incoming";
@@ -346,7 +591,7 @@ function renderTaskList() {
 
 function openChat(taskId) {
   activeTaskId=taskId; const t=tasks.get(taskId);
-  $chatName.textContent=t?.customerName||t?.from||t?.ani||"Cliente";
+  $chatName.textContent=t?.customerName||t?.from||t?.ani||t?.attributes?.origin||"Cliente";
   $chatSub.textContent="WhatsApp · "+(t?.status||"active");
   renderChatActions(t); renderChat();
   hide($taskView); show($chat); scrollBottom();
@@ -356,19 +601,13 @@ function renderChatActions(t) {
   const status=t?.status||"active";
   if(status==="incoming"){
     $chatActs.innerHTML=`<button class="act-btn accept" id="acceptBtn">✓ Aceptar</button>`;
-    document.getElementById("acceptBtn").onclick=async()=>{
-      try{ await api("/v1/tasks/"+activeTaskId+"/accept","POST",{}); const task=tasks.get(activeTaskId); if(task) tasks.set(activeTaskId,{...task,status:"active"}); pushMsg(activeTaskId,{type:"sys",text:"Conversación aceptada",ts:Date.now()}); renderChatActions(tasks.get(activeTaskId)); renderChat(); }catch(e){ toast("Error al aceptar: "+e.message); }
-    };
+    document.getElementById("acceptBtn").onclick=()=>acceptTask(activeTaskId);
   } else if(status==="ended"){
     $chatActs.innerHTML=`<button class="act-btn wrap" id="wrapBtn">⏹ Wrap-up</button>`;
-    document.getElementById("wrapBtn").onclick=async()=>{
-      try{ await api("/v1/tasks/"+activeTaskId+"/wrapup","POST",{}); tasks.delete(activeTaskId); activeTaskId=null; hide($chat); show($taskView); renderTaskList(); }catch(e){ toast("Error en wrap-up: "+e.message); }
-    };
+    document.getElementById("wrapBtn").onclick=()=>wrapTask(activeTaskId);
   } else {
     $chatActs.innerHTML=`<button class="act-btn end" id="endBtn">✕ Finalizar</button>`;
-    document.getElementById("endBtn").onclick=async()=>{
-      try{ await api("/v1/tasks/"+activeTaskId+"/end","POST",{}); const task=tasks.get(activeTaskId); if(task) tasks.set(activeTaskId,{...task,status:"ended"}); pushMsg(activeTaskId,{type:"sys",text:"Conversación finalizada",ts:Date.now()}); renderChatActions(tasks.get(activeTaskId)); renderChat(); }catch(e){ toast("Error al finalizar: "+e.message); }
-    };
+    document.getElementById("endBtn").onclick=()=>endTask(activeTaskId);
   }
 }
 
@@ -386,18 +625,8 @@ $loginBtn.addEventListener("click",startLogin);
 $logoutBtn.addEventListener("click",logout);
 $backBtn.addEventListener("click",()=>{ activeTaskId=null; hide($chat); show($taskView); renderTaskList(); });
 $msgInput.addEventListener("input",e=>{ $sendBtn.disabled=!e.target.value.trim(); e.target.style.height="auto"; e.target.style.height=Math.min(e.target.scrollHeight,100)+"px"; });
-$msgInput.addEventListener("keydown",e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); if(!$sendBtn.disabled) doSend(); } });
-$sendBtn.addEventListener("click",doSend);
-
-async function doSend() {
-  const text=$msgInput.value.trim(); if(!text||!activeTaskId) return;
-  $sendBtn.disabled=true;
-  try {
-    await api("/v1/tasks/"+activeTaskId+"/messages","POST",{message:{text}});
-    pushMsg(activeTaskId,{type:"agent",text,sender:agentName,ts:Date.now()});
-    $msgInput.value=""; $msgInput.style.height="auto"; renderChat();
-  } catch(e){ toast("Error al enviar: "+e.message); $sendBtn.disabled=false; }
-}
+$msgInput.addEventListener("keydown",e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); if(!$sendBtn.disabled) sendMessage(activeTaskId,$msgInput.value.trim()); } });
+$sendBtn.addEventListener("click",()=>{ if(!$sendBtn.disabled) sendMessage(activeTaskId,$msgInput.value.trim()); });
 
 (function init() {
   if(restoreSession()){ hide($loading); onAuthenticated(); }
